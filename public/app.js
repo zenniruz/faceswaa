@@ -5,8 +5,22 @@ const app = document.querySelector('.app');
 const statusBadge = $('engine-status');
 const stage = $('stage');
 
-const pipeline = new FacePipeline({ outputCanvas: stage, ...recommendedResolution() });
-$('renderer-mode').textContent = `Engine: ${pipeline.renderer.mode === 'webgl2' ? 'WebGL2' : 'Canvas2D'}`;
+let pipeline = null; // created in main() so a failure cannot stop the buttons from working
+
+function showError(message) {
+  let bar = document.getElementById('error-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'error-bar';
+    bar.setAttribute('role', 'alert');
+    bar.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:9999;background:#7f1d1d;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.4)';
+    bar.addEventListener('click', () => bar.remove());
+    document.body.appendChild(bar);
+  }
+  bar.textContent = `${message} (tap to dismiss)`;
+}
+window.addEventListener('error', (e) => showError(`Something went wrong: ${e.message}`));
+window.addEventListener('unhandledrejection', (e) => showError(`Something went wrong: ${e.reason?.message || e.reason}`));
 
 const state = {
   avatarUrl: null,
@@ -127,6 +141,12 @@ async function handleAvatarFile(file) {
 }
 
 async function startCamera() {
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    const msg = 'Camera is blocked on this link. Open the secure https:// address of your domain (not http:// or an IP address) and try again.';
+    setInline($('camera-status'), msg, 'err');
+    showError(msg);
+    return;
+  }
   stopMotionVideo();
   const constraints = {
     video: { facingMode: state.facing, width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -297,7 +317,7 @@ async function exportMp4() {
 
 function setMirror(enabled) {
   $('mirror').checked = enabled;
-  pipeline.setParams({ mirror: enabled });
+  pipeline?.setParams({ mirror: enabled });
   saveSettings();
 }
 
@@ -327,7 +347,7 @@ function saveSettings() {
 function applyControl(key, value, persist = true) {
   const out = $(`out-${key}`);
   if (out) out.textContent = `${Math.round(Number(value) * 100)}%`;
-  pipeline.setParams({ [key]: value });
+  pipeline?.setParams({ [key]: value });
   if (persist) saveSettings();
 }
 
@@ -437,10 +457,13 @@ function updateStatusUI() {
 
 async function main() {
   setTab('avatar');
-  wireEvents();
+  wireEvents();      // buttons work even if the face engine fails to start
   loadSettings();
   try {
+    pipeline = new FacePipeline({ outputCanvas: stage, ...recommendedResolution() });
+    $('renderer-mode').textContent = `Engine: ${pipeline.renderer.mode === 'webgl2' ? 'WebGL2' : 'Canvas2D'}`;
     await pipeline.init();
+    document.body.dataset.ready = '1';
     statusBadge.textContent = 'Engine ready';
     pipeline.onStatus = (status, detail) => {
       state.pipelineDetail = detail;
@@ -452,7 +475,7 @@ async function main() {
   } catch (err) {
     statusBadge.textContent = 'Engine failed';
     statusBadge.classList.add('warn');
-    toast(`Face engine could not start: ${err.message}`, 8000);
+    showError(`Face engine could not start: ${err.message}. Try a newer browser, or the Safari/Chrome app on this phone.`);
     console.error(err);
   }
 }

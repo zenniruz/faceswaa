@@ -38,10 +38,7 @@ export class FacePipeline {
     this.height = height;
     this.params = { ...DEFAULT_PARAMS };
 
-    this.glCanvas = document.createElement('canvas');
-    this.glCanvas.width = width;
-    this.glCanvas.height = height;
-    this.renderer = new FaceRenderer(this.glCanvas);
+    this.renderer = new FaceRenderer(makeCanvas(width, height));
     this.outCtx = this.output.getContext('2d');
 
     this.srcScratch = makeCanvas(width, height);
@@ -118,8 +115,6 @@ export class FacePipeline {
     this.height = height;
     this.output.width = width;
     this.output.height = height;
-    this.glCanvas.width = width;
-    this.glCanvas.height = height;
     this.renderer.resize(width, height);
     for (const c of [this.srcScratch, this.dstScratch, this.patchCanvas]) {
       c.width = width; c.height = height;
@@ -218,7 +213,7 @@ export class FacePipeline {
       mesh,
       params,
     });
-    this.outCtx.drawImage(this.glCanvas, 0, 0);
+    this.outCtx.drawImage(this.renderer.canvas, 0, 0);
 
     this.applyBlinkAndMouth(s, d, params);
     if (this.params.showGuide) this.drawGuide(d);

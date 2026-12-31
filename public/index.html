@@ -187,5 +187,15 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="/app.js"></script>
+  <script>
+    // If the app never reports ready (script blocked, failed download, or engine crash), say so on screen.
+    setTimeout(function () {
+      if (document.body.dataset.ready === '1') return;
+      var d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:9999;background:#7f1d1d;color:#fff;padding:12px 14px;border-radius:10px;font:14px/1.4 system-ui,sans-serif';
+      d.textContent = 'The studio did not finish loading. Check your connection and reload the page. If it still fails, the camera button will not work on this device.';
+      document.body.appendChild(d);
+    }, 8000);
+  </script>
 </body>
 </html>

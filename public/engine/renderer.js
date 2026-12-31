@@ -112,12 +112,14 @@ export class FaceRenderer {
     this.gl = null;
     this.ctx = null;
     this.mode = 'canvas2d';
+    let gotGL = false;
     try {
       const gl = canvas.getContext('webgl2', {
         alpha: false, antialias: false, depth: false, stencil: false,
         preserveDrawingBuffer: true, powerPreference: 'high-performance',
       });
       if (gl) {
+        gotGL = true;
         this.gl = gl;
         this.mode = 'webgl2';
         this.initGL();
@@ -126,7 +128,15 @@ export class FaceRenderer {
       this.gl = null;
     }
     if (!this.gl) {
-      this.ctx = canvas.getContext('2d');
+      this.mode = 'canvas2d';
+      if (gotGL) {
+        // A canvas that already holds a WebGL context cannot give out a 2D context,
+        // so the fallback draws to a fresh canvas. The pipeline reads renderer.canvas.
+        this.canvas = document.createElement('canvas');
+        this.canvas.width = canvas.width;
+        this.canvas.height = canvas.height;
+      }
+      this.ctx = this.canvas.getContext('2d');
       this.warpCanvas = document.createElement('canvas');
       this.warpCtx = this.warpCanvas.getContext('2d');
       this.maskCanvas = document.createElement('canvas');
