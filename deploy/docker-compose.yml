@@ -1,0 +1,30 @@
+services:
+  faceswaa:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: faceswaa:latest
+    container_name: faceswaa
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      MAX_UPLOAD_MB: "80"
+      FFMPEG_THREADS: "2"
+      TRANSCODE_TIMEOUT_MS: "180000"
+    # Bounded memory/CPU so a single personal 8 GB EC2 stays healthy.
+    deploy:
+      resources:
+        limits:
+          memory: 6g
+          cpus: "2.0"
+        reservations:
+          memory: 256m
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128

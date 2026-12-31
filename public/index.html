@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0f16" />
+  <meta name="description" content="Live avatar studio for shy creators: upload a face and hair look, drive it with your webcam or a video, then record and export." />
+  <title>faceswaa — live avatar studio</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">f</div>
+        <div>
+          <h1>faceswaa</h1>
+          <p>Create with your avatar, not your face</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="badge badge-private" title="Tracking and compositing run in your browser. Frames are never uploaded.">
+          <span class="dot"></span> On-device · private
+        </span>
+        <span class="badge badge-status" id="engine-status">Loading engine…</span>
+      </div>
+    </header>
+
+    <nav class="mobile-tabs" aria-label="Studio sections">
+      <button class="tab active" data-tab="avatar" type="button">1. Avatar</button>
+      <button class="tab" data-tab="stage" type="button">2. Stage</button>
+      <button class="tab" data-tab="tune" type="button">3. Tune</button>
+    </nav>
+
+    <main class="studio">
+      <!-- LEFT: sources -->
+      <section class="panel" id="panel-avatar" data-panel="avatar">
+        <div class="panel-head"><span class="step">1</span><h2>Avatar look</h2></div>
+        <p class="hint">The face &amp; hair that will appear on screen and do all the movement.</p>
+
+        <div class="dropzone" id="avatar-drop" tabindex="0" role="button" aria-label="Upload avatar image or video">
+          <input type="file" id="avatar-input" accept="image/*,video/*" hidden />
+          <div class="dropzone-empty" id="avatar-empty">
+            <div class="upload-icon" aria-hidden="true">＋</div>
+            <strong>Upload a photo or video</strong>
+            <span>Front-facing, even light works best</span>
+          </div>
+          <div class="media-preview hidden" id="avatar-preview-wrap">
+            <img id="avatar-preview" alt="Avatar preview" class="hidden" />
+            <video id="avatar-video" playsinline muted loop class="hidden"></video>
+            <span class="media-tag" id="avatar-tag">IMAGE</span>
+          </div>
+        </div>
+        <div class="media-meta" id="avatar-meta"></div>
+        <div class="inline-status" id="avatar-status"></div>
+
+        <div class="row-actions">
+          <button class="btn btn-ghost btn-sm" id="btn-demo" type="button">Use demo portrait</button>
+          <button class="btn btn-ghost btn-sm hidden" id="btn-clear-avatar" type="button">Remove</button>
+        </div>
+
+        <hr class="divider" />
+
+        <div class="panel-head"><span class="step">2</span><h2>Motion source</h2></div>
+        <p class="hint">What drives the head, eyes and mouth.</p>
+        <div class="segmented" role="group" aria-label="Motion source">
+          <button class="seg active" id="motion-live" type="button" data-motion="live">Live camera</button>
+          <button class="seg" id="motion-video" type="button" data-motion="video">Uploaded video</button>
+        </div>
+
+        <div id="motion-live-panel" class="motion-box">
+          <div class="row-actions">
+            <button class="btn btn-primary" id="btn-start" type="button">Enable camera</button>
+            <button class="btn btn-ghost btn-sm hidden" id="btn-camera" type="button" title="Switch camera">Flip camera</button>
+          </div>
+          <div class="inline-status" id="camera-status">Camera stays on your device.</div>
+        </div>
+
+        <div id="motion-video-panel" class="motion-box hidden">
+          <div class="dropzone dropzone-sm" id="video-drop" tabindex="0" role="button" aria-label="Upload motion video">
+            <input type="file" id="video-input" accept="video/*" hidden />
+            <div class="dropzone-empty" id="video-empty">
+              <div class="upload-icon" aria-hidden="true">▶</div>
+              <strong>Upload a video of yourself</strong>
+              <span>Your avatar will perform on this footage</span>
+            </div>
+            <div class="media-preview hidden" id="video-preview-wrap">
+              <video id="motion-video" playsinline muted loop controls></video>
+            </div>
+          </div>
+          <div class="media-meta" id="motion-video-meta"></div>
+          <div class="row-actions">
+            <button class="btn btn-ghost btn-sm hidden" id="btn-clear-motion" type="button">Remove video</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CENTER: stage -->
+      <section class="panel panel-stage" id="panel-stage" data-panel="stage">
+        <div class="stage-head">
+          <div>
+            <h2>Live stage</h2>
+            <span class="inline-status" id="stage-status">Waiting for sources…</span>
+          </div>
+          <div class="stage-tools">
+            <span class="fps" id="fps">-- fps</span>
+            <button class="icon-btn" id="btn-snapshot" type="button" title="Save current frame">📷</button>
+            <button class="icon-btn" id="btn-fullscreen" type="button" title="Fullscreen stage">⛶</button>
+          </div>
+        </div>
+        <div class="stage-frame" id="stage-frame">
+          <canvas id="stage" aria-label="Live avatar composite"></canvas>
+          <div class="stage-placeholder" id="stage-placeholder">
+            <div class="placeholder-ring" aria-hidden="true"></div>
+            <strong>Your studio is ready</strong>
+            <span>Upload an avatar (or use the demo portrait) and enable your camera to see the blend.</span>
+          </div>
+        </div>
+        <div class="stage-caption">
+          <span id="renderer-mode">Engine: WebGL2</span>
+          <span>Nothing is streamed to a server while you preview.</span>
+        </div>
+      </section>
+
+      <!-- RIGHT: blend controls -->
+      <section class="panel" id="panel-tune" data-panel="tune">
+        <div class="panel-head"><span class="step">3</span><h2>Blend &amp; tune</h2></div>
+        <p class="hint">Dial in a seamless match for your lighting and hair.</p>
+
+        <div class="control-list">
+          <label class="control">
+            <div class="control-top"><span>Hair coverage</span><output id="out-hairCoverage">75%</output></div>
+            <input type="range" id="hairCoverage" min="0" max="1" step="0.01" value="0.75" />
+          </label>
+          <label class="control">
+            <div class="control-top"><span>Edge softness</span><output id="out-feather">55%</output></div>
+            <input type="range" id="feather" min="0" max="1" step="0.01" value="0.55" />
+          </label>
+          <label class="control">
+            <div class="control-top"><span>Lighting match</span><output id="out-relight">55%</output></div>
+            <input type="range" id="relight" min="0" max="1" step="0.01" value="0.55" />
+          </label>
+          <label class="control">
+            <div class="control-top"><span>Skin tone match</span><output id="out-colorMatch">50%</output></div>
+            <input type="range" id="colorMatch" min="0" max="1" step="0.01" value="0.5" />
+          </label>
+          <label class="control">
+            <div class="control-top"><span>Motion smoothing</span><output id="out-smoothing">55%</output></div>
+            <input type="range" id="smoothing" min="0" max="1" step="0.01" value="0.55" />
+          </label>
+          <label class="control">
+            <div class="control-top"><span>Blink sync</span><output id="out-blinkSync">85%</output></div>
+            <input type="range" id="blinkSync" min="0" max="1" step="0.01" value="0.85" />
+          </label>
+          <label class="control">
+            <div class="control-top"><span>Mouth sync</span><output id="out-mouthSync">75%</output></div>
+            <input type="range" id="mouthSync" min="0" max="1" step="0.01" value="0.75" />
+          </label>
+          <label class="control">
+            <div class="control-top"><span>Avatar strength</span><output id="out-opacity">100%</output></div>
+            <input type="range" id="opacity" min="0.2" max="1" step="0.01" value="1" />
+          </label>
+        </div>
+
+        <div class="toggle-list">
+          <label class="toggle"><input type="checkbox" id="mirror" checked /><span>Mirror preview</span></label>
+          <label class="toggle"><input type="checkbox" id="showGuide" /><span>Show face mesh guide</span></label>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btn-reset" type="button">Reset to recommended</button>
+      </section>
+    </main>
+
+    <footer class="record-bar">
+      <div class="record-left">
+        <button class="btn btn-record" id="btn-record" type="button" disabled>
+          <span class="rec-dot"></span><span id="rec-label">Record video</span>
+        </button>
+        <span class="timer" id="rec-time">00:00</span>
+      </div>
+      <div class="record-right">
+        <button class="btn btn-ghost" id="btn-download" type="button" disabled>Download WebM</button>
+        <button class="btn btn-secondary" id="btn-mp4" type="button" disabled>Export MP4</button>
+        <span class="inline-status" id="download-status"></span>
+      </div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
