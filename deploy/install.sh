@@ -3,6 +3,9 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/main/deploy/install.sh | sudo DOMAIN=studio.example.com bash
 #
+# Private repo: add GH_TOKEN=<read-only token> to the sudo line and send it to curl as
+#   curl -fsSL -H "Authorization: Bearer $GH_TOKEN" <url> | sudo GH_TOKEN="$GH_TOKEN" DOMAIN=... bash
+#
 # Safe to re-run: it updates the code, keeps your domain, and rebuilds the containers.
 # Without DOMAIN it serves over plain HTTP on port 80 (camera will NOT work on phones).
 set -euo pipefail
@@ -14,6 +17,12 @@ REPO_URL="${REPO_URL:-https://github.com/zenniruz/faceswaa.git}"
 BRANCH="${BRANCH:-main}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/faceswaa}"
 DOMAIN="${DOMAIN:-}"
+# Only needed while the repo is private: a GitHub token with read-only "Contents" access.
+GH_TOKEN="${GH_TOKEN:-}"
+GIT_AUTH=()
+if [ -n "$GH_TOKEN" ]; then
+  GIT_AUTH=(-c "http.https://github.com/.extraheader=Authorization: Bearer $GH_TOKEN")
+fi
 
 log()  { printf '\n\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\n\033[1;33mWarning:\033[0m %s\n' "$*" >&2; }
@@ -47,12 +56,12 @@ main() {
 
   log "Fetching faceswaa ($BRANCH) into $INSTALL_DIR"
   if [ -d "$INSTALL_DIR/.git" ]; then
-    git -C "$INSTALL_DIR" fetch --quiet origin "$BRANCH"
+    git -C "$INSTALL_DIR" "${GIT_AUTH[@]}" fetch --quiet origin "$BRANCH"
     git -C "$INSTALL_DIR" checkout --quiet "$BRANCH"
     git -C "$INSTALL_DIR" reset --quiet --hard "origin/$BRANCH"
   else
     rm -rf "$INSTALL_DIR"
-    git clone --quiet --depth 1 --branch "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
+    git "${GIT_AUTH[@]}" clone --quiet --depth 1 --branch "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
   fi
 
   cd "$INSTALL_DIR/deploy"
