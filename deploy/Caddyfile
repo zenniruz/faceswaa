@@ -1,0 +1,9 @@
+# SITE_ADDRESS is set by docker-compose.yml from DOMAIN.
+# A real domain gets automatic HTTPS from Let's Encrypt; ":80" serves plain HTTP.
+{$SITE_ADDRESS} {
+	encode gzip
+	request_body {
+		max_size 100MB
+	}
+	reverse_proxy faceswaa:3000
+}

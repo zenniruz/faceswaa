@@ -7,3 +7,4 @@ public/engine/mesh-data.js
 *.log
 # Transcode scratch
 faceswaa-work/
+deploy/.env

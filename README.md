@@ -24,9 +24,6 @@ npm start          # http://localhost:3000
 
 `npm run dev` restarts on file changes. `npm test` runs the server tests.
 
-Camera access requires HTTPS or `localhost`. Browsers block the webcam on plain
-HTTP from other devices, so for phone testing use the HTTPS setup below.
-
 ## Using the studio
 
 1. **Avatar tab:** drop in a photo or short video of the face and hair you want to wear,
@@ -43,69 +40,96 @@ Tips for the cleanest blend: good even light on the avatar photo, face the camer
 on, keep the avatar photo's head size similar to your camera framing, and keep your head
 inside the guide oval.
 
-## Deploy on EC2 (8 GB)
+## Deploy on EC2 (one command)
 
-Recommended: Ubuntu 22.04/24.04 on a `t3.large` or `t4g.large`, with a security group
-that opens only ports 22, 80 and 443 (from your IP where possible).
+### Before you run it
 
-### 1. Install Docker
+1. **Launch an EC2 instance:** Ubuntu 22.04 or 24.04, `t3.large` (8 GB) or similar, at least 20 GB disk.
+2. **Security group:** allow inbound **22** (SSH), **80** and **443** (HTTP/HTTPS, from anywhere).
+   Do not open 3000; the app is reachable only through Caddy.
+3. **Elastic IP:** attach one so the address does not change on reboot.
+4. **Domain:** create an **A record** for your domain (e.g. `studio.yourdomain.com`) pointing to
+   the Elastic IP. This is required for HTTPS, and phones need HTTPS for the camera.
+   The installer warns you if DNS is not pointing at the server yet.
 
-```bash
-sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2 git
-sudo usermod -aG docker $USER && newgrp docker
-```
+### Deploy
 
-### 2. Get the code and run it
-
-```bash
-git clone https://github.com/zenniruz/faceswaa.git && cd faceswaa/deploy
-docker compose up -d --build
-curl -s localhost:3000/api/health
-```
-
-The container has a 6 GB memory cap, 2 CPUs and a read-only filesystem. Only `/tmp` is writable.
-Each recording is removed as soon as it is converted.
-
-### 3. Put it behind HTTPS (required for the camera on phones)
-
-A reverse proxy handles TLS. Caddy is the simplest option:
+SSH into the instance, then run this single command, replacing the domain:
 
 ```bash
-sudo apt-get install -y caddy
+curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/arena/19815678-faceswaa/deploy/install.sh | sudo DOMAIN=studio.yourdomain.com BRANCH=arena/19815678-faceswaa bash
 ```
 
-`/etc/caddy/Caddyfile`:
+Once this branch is merged into `main`, the command becomes:
 
-```
-your-domain.example.com {
-    request_body {
-        max_size 100MB
-    }
-    reverse_proxy 127.0.0.1:3000
-}
+```bash
+curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/main/deploy/install.sh | sudo DOMAIN=studio.yourdomain.com bash
 ```
 
-Point a DNS A record for your domain at the instance's Elastic IP, then
-`sudo systemctl reload caddy`. Caddy obtains the certificate automatically.
+The installer:
 
-If you prefer nginx, `deploy/nginx.conf` is an HTTP-only starting point. Add a certificate
-(for example with certbot) before using it from a phone.
+- installs Docker and the Compose plugin (if missing) and a 2 GB swap file
+- clones this repo to `/opt/faceswaa`
+- builds and starts the app, plus Caddy for HTTPS (certificate issued automatically)
+- restarts everything on reboot
+
+When it finishes, it prints `https://studio.yourdomain.com`. The first build takes a few minutes.
+
+### Change or add a domain
+
+Run the same command with the new domain. The installer updates `deploy/.env` and reloads Caddy:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/main/deploy/install.sh | sudo DOMAIN=new.yourdomain.com bash
+```
+
+### Update to the latest code
+
+Run the same command again without `DOMAIN`. Your saved domain is kept:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/main/deploy/install.sh | sudo bash
+```
+
+### No domain yet (testing only)
+
+Leave out `DOMAIN` to serve over plain HTTP at `http://<server-ip>`. Desktop browsers work,
+but phone cameras will be blocked because they require HTTPS.
+
+### Useful commands
+
+```bash
+cd /opt/faceswaa/deploy
+sudo docker compose ps                 # status
+sudo docker compose logs -f faceswaa   # app logs
+sudo docker compose logs -f caddy      # HTTPS / certificate logs
+sudo docker compose restart            # restart both
+```
+
+### Troubleshooting
+
+- **Certificate not issued:** DNS must point to the Elastic IP, and ports 80 and 443 must be open in the
+  security group. Check `sudo docker compose logs caddy`.
+- **Installer says the app did not become healthy:** run `sudo docker compose logs faceswaa`.
+- **Repo is private:** the installer clones over public HTTPS, so the repo must be public, or set
+  `REPO_URL` to a URL with access.
+- **Out of memory on a small instance:** the app is capped at 5 GB and the installer adds 2 GB swap.
 
 ### Configuration
 
-Environment variables (set in `deploy/docker-compose.yml` or your shell):
+Set in `deploy/docker-compose.yml`, or with `deploy/.env`:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PORT` | `3000` | HTTP port |
-| `HOST` | `0.0.0.0` | Bind address |
+| `DOMAIN` (`.env`) | empty (HTTP on :80) | Public domain for automatic HTTPS |
 | `MAX_UPLOAD_MB` | `80` | Largest accepted upload |
-| `FFMPEG_THREADS` | `2` | Threads per conversion |
-| `TRANSCODE_TIMEOUT_MS` | `180000` | Conversion time limit |
-| `FFMPEG_PATH` | `ffmpeg` | ffmpeg binary location |
+| `FFMPEG_THREADS` | `2` | Threads per MP4 conversion |
+| `TRANSCODE_TIMEOUT_MS` | `180000` | MP4 conversion time limit |
 
-Without Docker: install `ffmpeg` with your package manager, run `npm ci --omit=dev && npm run vendor`,
-then `npm start` under a process manager such as systemd.
+Installer options: `DOMAIN`, `BRANCH` (default `main`), `REPO_URL`, `INSTALL_DIR` (default `/opt/faceswaa`).
+
+Without Docker, run `npm ci --omit=dev && npm run vendor`, install ffmpeg, and use `npm start`
+under systemd. This setup does not include HTTPS, so you will need your own reverse proxy.
 
 ## Limits and honest notes
 
@@ -129,6 +153,6 @@ public/app.js      UI wiring: sources, camera, recording, settings
 public/engine/     Face pipeline: tracker, mesh builder, WebGL2/Canvas2D renderer, geometry
 public/vendor/     MediaPipe FaceMesh runtime (generated by `npm run vendor`)
 scripts/           vendor-mediapipe.js (copies runtime, generates mesh topology)
-deploy/            Dockerfile, docker-compose.yml, nginx.conf
+deploy/            install.sh (one-command deploy), Dockerfile, docker-compose.yml, Caddyfile
 tests/             Server tests (node --test)
 ```
