@@ -61,10 +61,12 @@ main() {
     else
       public_ip="$(curl -fsS -m 5 https://checkip.amazonaws.com 2>/dev/null | tr -d '[:space:]' || true)"
     fi
-    dns_ip="$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+    dns_ip="$(getent ahostsv4 "$DOMAIN" | awk '{print $1; exit}' || true)"
     if [ -z "$dns_ip" ]; then
       warn "$DOMAIN does not resolve yet. Add an A record pointing to ${public_ip:-the public IP of this server}. HTTPS will start working once DNS propagates."
-    elif [ -n "$public_ip" ] && [ "$dns_ip" != "$public_ip" ]; then
+    elif [ -z "$public_ip" ]; then
+      echo "$DOMAIN resolves to $dns_ip (could not read this server's public IP to compare)"
+    elif [ "$dns_ip" != "$public_ip" ]; then
       warn "$DOMAIN points to $dns_ip but this server is $public_ip. Fix the A record, then re-run this command."
     else
       echo "DNS OK: $DOMAIN -> $dns_ip"

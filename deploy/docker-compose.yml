@@ -21,12 +21,12 @@ services:
         limits:
           memory: 5g
           cpus: "2.0"
+          pids: 128
     tmpfs:
       - /tmp:size=256m,mode=1777
     read_only: true
     security_opt:
       - no-new-privileges:true
-    pids_limit: 128
 
   caddy:
     image: caddy:2-alpine
