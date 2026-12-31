@@ -1,6 +1,7 @@
 import { LandmarkSmoother, mirrorLandmarks } from './geometry.js';
 
 let scriptPromise = null;
+let initQueue = Promise.resolve(); // MediaPipe instances must not start at the same time
 
 function withTimeout(promise, ms, what) {
   let timer;
@@ -31,6 +32,7 @@ function loadFaceMeshScript() {
 export class FaceTracker {
   constructor({ smoothing = 0.55, mirror = false } = {}) {
     this.mesh = null;
+    this.ready = false;
     this.busy = false;
     this.pending = null;
     this.latest = null;
@@ -52,7 +54,13 @@ export class FaceTracker {
     this.mirror = Boolean(enabled);
   }
 
-  async init({ refine = false, maxFaces = 1, onStep = () => {} } = {}) {
+  init(options) {
+    const run = initQueue.then(() => this.load(options));
+    initQueue = run.catch(() => {});
+    return run;
+  }
+
+  async load({ refine = false, maxFaces = 1, onStep = () => {} } = {}) {
     onStep('loading face tracker script');
     await withTimeout(loadFaceMeshScript(), 60000, 'loading the face tracker script');
     onStep('starting face model (this can take a moment)');
@@ -76,22 +84,26 @@ export class FaceTracker {
       }
     });
     await withTimeout(this.mesh.initialize(), 120000, 'starting the face model');
+    this.ready = true;
     onStep('face model ready');
     return this;
   }
 
   async detect(image) {
-    if (!this.mesh) return null;
+    if (!this.ready) return null;
     if (!image || (image.readyState !== undefined && image.readyState < 2)) return null;
     if (this.busy) return this.smoothed();
     this.busy = true;
     try {
       const raw = await new Promise((resolve) => {
         this.pending = resolve;
-        this.mesh.send({ image }).catch(() => {
+        // Never leave the tracker stuck if a frame finishes without a result.
+        const done = () => {
+          if (this.pending !== resolve) return;
           this.pending = null;
           resolve(null);
-        });
+        };
+        this.mesh.send({ image }).then(done, done);
       });
       const now = performance.now();
       const dt = Math.min(Math.max((now - this.lastTime) / 1000, 0.008), 0.25);

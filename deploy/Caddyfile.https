@@ -1,0 +1,14 @@
+# Used by install.sh when there is a domain (your own or an sslip.io one).
+{$SITE_ADDRESS} {
+	encode gzip
+	request_body {
+		max_size 100MB
+	}
+	reverse_proxy faceswaa:3000
+}
+
+# Anyone who opens http:// or the bare IP is sent to the secure address,
+# because the camera does not work over plain HTTP.
+http:// {
+	redir https://{$SITE_ADDRESS}{uri} 302
+}

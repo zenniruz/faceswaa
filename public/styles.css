@@ -231,16 +231,19 @@ input[type="range"] {
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-/* Mobile section switching */
-.app[data-tab="avatar"] .panel:not([data-panel="avatar"]),
-.app[data-tab="tune"] .panel:not([data-panel="tune"]),
-.app[data-tab="stage"] .panel:not([data-panel="stage"]) { display: none; }
-.app[data-tab="stage"] .record-bar .record-right { display: none; }
+/* Phones show one section at a time. These rules must stay inside the max-width query:
+   outside it they hide the stage and tune panels on laptops. */
+@media (max-width: 759px) {
+  .app[data-tab="avatar"] .panel:not([data-panel="avatar"]),
+  .app[data-tab="tune"] .panel:not([data-panel="tune"]),
+  .app[data-tab="stage"] .panel:not([data-panel="stage"]) { display: none; }
+  .app[data-tab="stage"] .record-bar .record-right { display: none; }
+  .app[data-tab="stage"] .record-bar.has-recording .record-right { display: flex; }
+}
 
 @media (min-width: 760px) {
   .mobile-tabs { display: none; }
-  .app[data-tab] .panel { display: flex; flex-direction: column; }
-  .app[data-tab="stage"] .record-bar .record-right { display: flex; }
+  .panel { display: flex; flex-direction: column; }
   .studio { padding: 16px; gap: 14px; grid-template-columns: minmax(250px, 290px) minmax(0, 1fr) minmax(240px, 290px); }
   .stage-frame canvas { max-height: 62dvh; }
 }

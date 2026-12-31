@@ -93,6 +93,7 @@ async function loadAvatar(fileOrUrl, { isDemo = false, label = '' } = {}) {
   $('avatar-preview').classList.toggle('hidden', isVideo);
   $('avatar-video').classList.toggle('hidden', !isVideo);
   $('avatar-preview-wrap').classList.remove('hidden');
+  $('avatar-empty').classList.add('hidden');
   $('avatar-tag').textContent = isVideo ? 'VIDEO' : 'IMAGE';
   $('btn-clear-avatar').classList.remove('hidden');
 
@@ -128,6 +129,7 @@ function clearAvatar() {
   pipeline.source = null;
   pipeline.sourceLandmarks = null;
   $('avatar-preview-wrap').classList.add('hidden');
+  $('avatar-empty').classList.remove('hidden');
   $('avatar-preview').removeAttribute('src');
   $('avatar-video').removeAttribute('src');
   $('avatar-meta').textContent = '';
@@ -142,14 +144,59 @@ async function handleAvatarFile(file) {
   await loadAvatar(file, { label: `${file.name} · ${(file.size / 1048576).toFixed(1)} MB` });
 }
 
+const HTTP_MESSAGE = 'Camera is blocked because this page is not secure. Open the https:// address printed by the installer (not http:// or a bare IP address).';
+
+function cameraErrorMessage(err) {
+  switch (err?.name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Camera permission was refused. Tap the lock icon next to the address, allow Camera, then reload.';
+    case 'NotFoundError':
+      return 'No camera was found on this device.';
+    case 'NotReadableError':
+    case 'AbortError':
+      return 'The camera is busy. Close other apps or tabs using it, then try again.';
+    default:
+      return `Camera error: ${err?.message || err}`;
+  }
+}
+
+/** Keeps the camera's own shape (no stretching), longest side 640px. */
+function fitStage(video) {
+  const vw = video.videoWidth || 640;
+  const vh = video.videoHeight || 480;
+  const scale = 640 / Math.max(vw, vh);
+  pipeline?.resize(Math.round(vw * scale / 2) * 2, Math.round(vh * scale / 2) * 2);
+  return { vw, vh };
+}
+
+let cameraStarting = false;
+
 async function startCamera() {
-  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    const msg = 'Camera is blocked on this link. Open the secure https:// address of your domain (not http:// or an IP address) and try again.';
+  if (cameraStarting) return;
+  cameraStarting = true;
+  try {
+    await openCamera();
+  } catch (err) {
+    stopCamera();
+    const msg = cameraErrorMessage(err);
     setInline($('camera-status'), msg, 'err');
     showError(msg);
-    return;
+  } finally {
+    cameraStarting = false;
+  }
+}
+
+async function openCamera() {
+  if (!window.isSecureContext) throw new Error(HTTP_MESSAGE);
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error('This browser cannot use the camera. Open the page in Chrome or Safari, not inside WhatsApp, Instagram or TikTok.');
   }
   stopMotionVideo();
+  // Release the current camera first: many phones cannot open two at once.
+  state.cameraStream?.getTracks().forEach((t) => t.stop());
+  state.cameraStream = null;
+
   const constraints = {
     video: { facingMode: state.facing, width: { ideal: 1280 }, height: { ideal: 720 } },
     audio: true,
@@ -157,27 +204,23 @@ async function startCamera() {
   setInline($('camera-status'), 'Requesting camera access…');
   try {
     state.cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
-  } catch (audioErr) {
-    try {
-      state.cameraStream = await navigator.mediaDevices.getUserMedia({ ...constraints, audio: false });
-      toast('Microphone unavailable — video will record without sound.');
-    } catch (err) {
-      setInline($('camera-status'), `Camera error: ${err.message}`, 'err');
-      toast('Could not open camera. Allow access and reload, or use an uploaded video.');
-      return;
-    }
+  } catch {
+    state.cameraStream = await navigator.mediaDevices.getUserMedia({ ...constraints, audio: false });
+    toast('Microphone unavailable. Video will record without sound.');
   }
   if (!state.cameraVideo) {
     const v = document.createElement('video');
     v.autoplay = true; v.muted = true; v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    // iPhone Safari may not deliver frames from a video that is not on the page.
+    v.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none';
+    document.body.appendChild(v);
     state.cameraVideo = v;
   }
   state.cameraVideo.srcObject = state.cameraStream;
   await state.cameraVideo.play();
-  const vw = state.cameraVideo.videoWidth || 640;
-  const vh = state.cameraVideo.videoHeight || 480;
-  pipeline.resize(vw >= vh ? 640 : 480, vw >= vh ? 480 : 640);
-  pipeline.setDriver(state.cameraVideo);
+  const { vw, vh } = fitStage(state.cameraVideo);
+  pipeline?.setDriver(state.cameraVideo);
   // Rear camera is not mirrored by default.
   if (state.facing === 'environment') setMirror(false);
   setInline($('camera-status'), `✓ Camera live (${vw}×${vh}) · ${state.cameraStream.getAudioTracks().length ? 'mic on' : 'no mic'}`, 'ok');
@@ -227,8 +270,7 @@ async function handleMotionVideo(file) {
   $('video-empty').classList.add('hidden');
   $('btn-clear-motion').classList.remove('hidden');
   $('motion-video-meta').textContent = `${file.name} · ${(file.size / 1048576).toFixed(1)} MB`;
-  const vw = v.videoWidth || 640, vh = v.videoHeight || 480;
-  pipeline.resize(vw >= vh ? 640 : 480, vw >= vh ? 480 : 640);
+  fitStage(v);
   pipeline.setDriver(v);
   await v.play();
   $('stage-placeholder').classList.add('hidden');
@@ -270,8 +312,9 @@ function toggleRecord() {
     $('btn-record').classList.remove('recording');
     $('rec-label').textContent = 'Record video';
     $('btn-download').disabled = false;
-    $('btn-mp4').disabled = !state.recordedExt.startsWith('video/webm');
+    $('btn-mp4').disabled = state.recordedExt !== 'webm';
     setInline($('download-status'), `${(state.recordedBlob.size / 1048576).toFixed(1)} MB ready`, 'ok');
+    document.querySelector('.record-bar').classList.add('has-recording');
     if (state.recordTimer) clearInterval(state.recordTimer);
   };
   state.recorder.start(250);
@@ -454,7 +497,8 @@ function updateStatusUI() {
     setInline($('stage-status'), stageLabels[s] || 'Waiting for sources…', s === 'live' ? 'ok' : '');
   }
   $('fps').textContent = `${pipeline.fps || '--'} fps`;
-  $('btn-record').disabled = s !== 'live' || state.recorder?.state === 'recording';
+  // While recording, the button is the Stop button, so it must stay enabled.
+  $('btn-record').disabled = state.recorder?.state !== 'recording' && s !== 'live';
 }
 
 async function main() {
@@ -462,9 +506,14 @@ async function main() {
   setTab('avatar');
   wireEvents();      // buttons work even if the face engine fails to start
   loadSettings();
+  if (!window.isSecureContext) {
+    setInline($('camera-status'), HTTP_MESSAGE, 'err');
+    showError(HTTP_MESSAGE);
+  }
   try {
     pipeline = new FacePipeline({ outputCanvas: stage, ...recommendedResolution() });
     $('renderer-mode').textContent = `Engine: ${pipeline.renderer.mode === 'webgl2' ? 'WebGL2' : 'Canvas2D'}`;
+    pipeline.start(); // camera preview works even before the face engine is ready
     await pipeline.init({ onStep: (step) => { statusBadge.textContent = `Engine: ${step}…`; } });
     document.body.dataset.ready = '1';
     statusBadge.textContent = 'Engine ready';
@@ -472,9 +521,10 @@ async function main() {
       state.pipelineDetail = detail;
     };
     setInterval(updateStatusUI, 400);
-    pipeline.start();
-    await loadAvatar('/assets/demo-avatar.jpg', { isDemo: true });
-    toast('Demo portrait loaded. Upload your own avatar or hit Enable camera.');
+    if (!state.avatarUrl) {
+      await loadAvatar('/assets/demo-avatar.jpg', { isDemo: true });
+      toast('Demo portrait loaded. Upload your own avatar or hit Enable camera.');
+    }
   } catch (err) {
     statusBadge.textContent = 'Engine failed';
     statusBadge.classList.add('warn');

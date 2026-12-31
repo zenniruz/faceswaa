@@ -91,10 +91,12 @@ sudo ./deploy/install.sh
 
 The saved domain is kept when `DOMAIN` is not passed.
 
-### No domain yet (testing only)
+### No domain
 
-Run `sudo ./deploy/install.sh` without `DOMAIN`. The app is then served over plain HTTP at
-`http://<server-ip>`. Desktop browsers work, but phone cameras are blocked without HTTPS.
+Run `sudo ./deploy/install.sh` without `DOMAIN`. The installer uses
+`https://<your-ip-with-dashes>.sslip.io` (for example `https://3-91-20-7.sslip.io`), with a free
+certificate, so the camera works. Ports 80 and 443 must be open. If the server's IP changes,
+run the installer again.
 
 ### Useful commands
 

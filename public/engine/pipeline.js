@@ -4,7 +4,7 @@ import { buildWarpMesh } from './mesh-builder.js';
 import {
   clamp, faceMetrics, expandPolygon, skinColorGain,
 } from './geometry.js';
-import { FACE_OVAL, LEFT_EYE, RIGHT_EYE } from './mesh-data.js';
+import { FACE_OVAL, LEFT_EYE, RIGHT_EYE, LIPS_OUTER } from './mesh-data.js';
 
 const LEFT_EYE_RING = [33, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7];
 const RIGHT_EYE_RING = [362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382];
@@ -170,6 +170,12 @@ export class FacePipeline {
     }
     dctx.drawImage(driver, 0, 0, W, H);
     dctx.restore();
+
+    // Show the plain camera while the face model is loading (or if it failed).
+    if (!this.driverTracker.ready) {
+      this.outCtx.drawImage(this.dstScratch, 0, 0);
+      return;
+    }
 
     // Throttle ML inference; smoothing keeps the warp fluid between detections.
     if (now - this.lastDetect >= this.detectInterval) {

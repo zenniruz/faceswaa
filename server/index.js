@@ -84,7 +84,8 @@ app.use('/vendor', express.static(path.join(config.publicDir, 'vendor'), {
   maxAge: '30d',
   immutable: true,
 }));
-app.use(express.static(config.publicDir, { maxAge: '1h', index: 'index.html' }));
+// App files revalidate on every load, so a redeploy takes effect immediately.
+app.use(express.static(config.publicDir, { maxAge: 0, index: 'index.html' }));
 
 app.get('*', (_req, res) => res.sendFile(path.join(config.publicDir, 'index.html')));
 
