@@ -54,17 +54,27 @@ inside the guide oval.
 
 ### Deploy
 
-SSH into the instance, then run this single command, replacing the domain:
+The repo is private, so the installer needs a **read-only GitHub token**. Create one once:
+
+1. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. Resource owner: `zenniruz`. Repository access: **Only select repositories** → `faceswaa`.
+3. Permissions → Repository permissions → **Contents: Read-only**. Nothing else.
+4. Generate and copy it (it starts with `github_pat_`).
+
+On the EC2 instance, store it in a variable without it appearing in your shell history:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/arena/19815678-faceswaa/deploy/install.sh | sudo DOMAIN=studio.yourdomain.com BRANCH=arena/19815678-faceswaa bash
+read -rs -p "GitHub token: " GH_TOKEN; echo; export GH_TOKEN
 ```
 
-Once this branch is merged into `main`, the command becomes:
+Then run the single command, replacing the domain:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/main/deploy/install.sh | sudo DOMAIN=studio.yourdomain.com bash
+curl -fsSL -H "Authorization: token $GH_TOKEN" https://raw.githubusercontent.com/zenniruz/faceswaa/arena/19815678-faceswaa/deploy/install.sh | sudo GH_TOKEN="$GH_TOKEN" DOMAIN=studio.yourdomain.com BRANCH=arena/19815678-faceswaa bash
 ```
+
+Once this branch is merged into `main`, use `.../faceswaa/main/deploy/install.sh` and `BRANCH` can be dropped.
+The token is used only to download the code. It is not stored on disk; git gets it per command and it is discarded.
 
 The installer:
 
@@ -80,7 +90,7 @@ When it finishes, it prints `https://studio.yourdomain.com`. The first build tak
 Run the same command with the new domain. The installer updates `deploy/.env` and reloads Caddy:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/main/deploy/install.sh | sudo DOMAIN=new.yourdomain.com bash
+curl -fsSL -H "Authorization: token $GH_TOKEN" https://raw.githubusercontent.com/zenniruz/faceswaa/arena/19815678-faceswaa/deploy/install.sh | sudo GH_TOKEN="$GH_TOKEN" DOMAIN=new.yourdomain.com BRANCH=arena/19815678-faceswaa bash
 ```
 
 ### Update to the latest code
@@ -88,7 +98,7 @@ curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/main/deploy/insta
 Run the same command again without `DOMAIN`. Your saved domain is kept:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/main/deploy/install.sh | sudo bash
+curl -fsSL -H "Authorization: token $GH_TOKEN" https://raw.githubusercontent.com/zenniruz/faceswaa/arena/19815678-faceswaa/deploy/install.sh | sudo GH_TOKEN="$GH_TOKEN" BRANCH=arena/19815678-faceswaa bash
 ```
 
 ### No domain yet (testing only)
@@ -111,8 +121,7 @@ sudo docker compose restart            # restart both
 - **Certificate not issued:** DNS must point to the Elastic IP, and ports 80 and 443 must be open in the
   security group. Check `sudo docker compose logs caddy`.
 - **Installer says the app did not become healthy:** run `sudo docker compose logs faceswaa`.
-- **Repo is private:** the installer clones over public HTTPS, so the repo must be public, or set
-  `REPO_URL` to a URL with access.
+- **404 when downloading install.sh:** the repo is private, so the `Authorization` header and `GH_TOKEN` are required. Check the token has Contents read access to `faceswaa`, and that it has not expired.
 - **Out of memory on a small instance:** the app is capped at 5 GB and the installer adds 2 GB swap.
 
 ### Configuration
@@ -126,7 +135,7 @@ Set in `deploy/docker-compose.yml`, or with `deploy/.env`:
 | `FFMPEG_THREADS` | `2` | Threads per MP4 conversion |
 | `TRANSCODE_TIMEOUT_MS` | `180000` | MP4 conversion time limit |
 
-Installer options: `DOMAIN`, `BRANCH` (default `main`), `REPO_URL`, `INSTALL_DIR` (default `/opt/faceswaa`).
+Installer options: `DOMAIN`, `GH_TOKEN` (private repo), `BRANCH` (default `main`), `REPO_URL`, `INSTALL_DIR` (default `/opt/faceswaa`).
 
 Without Docker, run `npm ci --omit=dev && npm run vendor`, install ffmpeg, and use `npm start`
 under systemd. This setup does not include HTTPS, so you will need your own reverse proxy.

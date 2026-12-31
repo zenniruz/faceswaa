@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/zenniruz/faceswaa/main/deploy/install.sh | sudo DOMAIN=studio.example.com bash
 #
 # Private repo: add GH_TOKEN=<read-only token> to the sudo line and send it to curl as
-#   curl -fsSL -H "Authorization: Bearer $GH_TOKEN" <url> | sudo GH_TOKEN="$GH_TOKEN" DOMAIN=... bash
+#   curl -fsSL -H "Authorization: token $GH_TOKEN" <url> | sudo GH_TOKEN="$GH_TOKEN" DOMAIN=... bash
 #
 # Safe to re-run: it updates the code, keeps your domain, and rebuilds the containers.
 # Without DOMAIN it serves over plain HTTP on port 80 (camera will NOT work on phones).
@@ -21,7 +21,8 @@ DOMAIN="${DOMAIN:-}"
 GH_TOKEN="${GH_TOKEN:-}"
 GIT_AUTH=()
 if [ -n "$GH_TOKEN" ]; then
-  GIT_AUTH=(-c "http.https://github.com/.extraheader=Authorization: Bearer $GH_TOKEN")
+  GIT_BASIC="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+  GIT_AUTH=(-c "http.https://github.com/.extraheader=AUTHORIZATION: basic $GIT_BASIC")
 fi
 
 log()  { printf '\n\033[1;32m==>\033[0m %s\n' "$*"; }
