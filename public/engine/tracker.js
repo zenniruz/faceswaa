@@ -2,6 +2,14 @@ import { LandmarkSmoother, mirrorLandmarks } from './geometry.js';
 
 let scriptPromise = null;
 
+function withTimeout(promise, ms, what) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timed out ${what}. Reload the page; if it repeats, the device may not support the face model.`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 function loadFaceMeshScript() {
   if (window.FaceMesh) return Promise.resolve();
   if (scriptPromise) return scriptPromise;
@@ -44,8 +52,10 @@ export class FaceTracker {
     this.mirror = Boolean(enabled);
   }
 
-  async init({ refine = false, maxFaces = 1 } = {}) {
-    await loadFaceMeshScript();
+  async init({ refine = false, maxFaces = 1, onStep = () => {} } = {}) {
+    onStep('loading face tracker script');
+    await withTimeout(loadFaceMeshScript(), 60000, 'loading the face tracker script');
+    onStep('starting face model (this can take a moment)');
     this.mesh = new window.FaceMesh({
       locateFile: (file) => `/vendor/face_mesh/${file}`,
     });
@@ -65,7 +75,8 @@ export class FaceTracker {
         resolve(raw);
       }
     });
-    await this.mesh.initialize();
+    await withTimeout(this.mesh.initialize(), 120000, 'starting the face model');
+    onStep('face model ready');
     return this;
   }
 

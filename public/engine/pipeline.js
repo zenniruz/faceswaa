@@ -69,8 +69,8 @@ export class FacePipeline {
     this.detectInterval = isMobile() ? 85 : 45;
   }
 
-  async init() {
-    await this.driverTracker.init({ refine: false });
+  async init({ onStep = () => {} } = {}) {
+    await this.driverTracker.init({ refine: false, onStep });
     this.setStatus('ready');
     return this;
   }

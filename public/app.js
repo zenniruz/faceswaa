@@ -458,13 +458,14 @@ function updateStatusUI() {
 }
 
 async function main() {
+  document.body.dataset.app = '1';  // tells the page-level watchdog the script ran
   setTab('avatar');
   wireEvents();      // buttons work even if the face engine fails to start
   loadSettings();
   try {
     pipeline = new FacePipeline({ outputCanvas: stage, ...recommendedResolution() });
     $('renderer-mode').textContent = `Engine: ${pipeline.renderer.mode === 'webgl2' ? 'WebGL2' : 'Canvas2D'}`;
-    await pipeline.init();
+    await pipeline.init({ onStep: (step) => { statusBadge.textContent = `Engine: ${step}…`; } });
     document.body.dataset.ready = '1';
     statusBadge.textContent = 'Engine ready';
     pipeline.onStatus = (status, detail) => {
