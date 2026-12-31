@@ -98,6 +98,8 @@ async function loadAvatar(fileOrUrl, { isDemo = false, label = '' } = {}) {
 
   try {
     await new Promise((resolve, reject) => {
+      // Images fire `load`; videos fire `loadedmetadata`. Listen for both.
+      el.onload = resolve;
       el.onloadedmetadata = resolve;
       el.onerror = () => reject(new Error('Could not read this file.'));
       el.src = url;

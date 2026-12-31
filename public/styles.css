@@ -208,7 +208,7 @@ input[type="range"] {
 
 /* Record bar */
 .record-bar {
-  position: sticky; bottom: 0; z-index: 15;
+  position: relative; z-index: 15;
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
   background: rgba(11, 15, 22, .94); backdrop-filter: blur(12px);
@@ -259,7 +259,9 @@ input[type="range"] {
   .panel { padding: 13px; }
   .stage-frame { min-height: 320px; }
   .stage-frame canvas { max-height: 58dvh; }
-  .record-bar { justify-content: center; }
+  /* Phones: the record bar floats over the screen only on the Stage tab, so it never hides buttons. */
+  .record-bar { justify-content: center; position: sticky; bottom: 0; }
+  .app:not([data-tab="stage"]) .record-bar { display: none; }
   .record-right { width: 100%; justify-content: center; }
   .btn { min-height: 44px; }
 }
