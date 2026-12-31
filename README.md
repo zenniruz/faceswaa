@@ -40,7 +40,7 @@ Tips for the cleanest blend: good even light on the avatar photo, face the camer
 on, keep the avatar photo's head size similar to your camera framing, and keep your head
 inside the guide oval.
 
-## Deploy on EC2 (one command)
+## Deploy on EC2
 
 ### Before you run it
 
@@ -49,67 +49,57 @@ inside the guide oval.
    Do not open 3000; the app is reachable only through Caddy.
 3. **Elastic IP:** attach one so the address does not change on reboot.
 4. **Domain:** create an **A record** for your domain (e.g. `studio.yourdomain.com`) pointing to
-   the Elastic IP. This is required for HTTPS, and phones need HTTPS for the camera.
-   The installer warns you if DNS is not pointing at the server yet.
+   the Elastic IP. HTTPS needs this, and phones need HTTPS for the camera.
 
 ### Deploy
 
-The repo is private, so the installer needs a **read-only GitHub token**. Create one once:
-
-1. GitHub → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
-2. Resource owner: `zenniruz`. Repository access: **Only select repositories** → `faceswaa`.
-3. Permissions → Repository permissions → **Contents: Read-only**. Nothing else.
-4. Generate and copy it (it starts with `github_pat_`).
-
-On the EC2 instance, store it in a variable without it appearing in your shell history:
+SSH into the instance, then:
 
 ```bash
-read -rs -p "GitHub token: " GH_TOKEN; echo; export GH_TOKEN
+git clone -b arena/19815678-faceswaa https://github.com/zenniruz/faceswaa.git
+cd faceswaa
+sudo DOMAIN=studio.yourdomain.com ./deploy/install.sh
 ```
 
-Then run the single command, replacing the domain:
+The repo is private, so `git clone` asks for credentials: enter your GitHub username, and use a
+GitHub personal access token (with read access to the repo) as the password. Or run `gh auth login` first.
 
-```bash
-curl -fsSL -H "Authorization: token $GH_TOKEN" https://raw.githubusercontent.com/zenniruz/faceswaa/arena/19815678-faceswaa/deploy/install.sh | sudo GH_TOKEN="$GH_TOKEN" DOMAIN=studio.yourdomain.com BRANCH=arena/19815678-faceswaa bash
-```
-
-Once this branch is merged into `main`, use `.../faceswaa/main/deploy/install.sh` and `BRANCH` can be dropped.
-The token is used only to download the code. It is not stored on disk; git gets it per command and it is discarded.
+Once this branch is merged into `main`, clone `main` and drop `-b ...`.
 
 The installer:
 
 - installs Docker and the Compose plugin (if missing) and a 2 GB swap file
-- clones this repo to `/opt/faceswaa`
 - builds and starts the app, plus Caddy for HTTPS (certificate issued automatically)
 - restarts everything on reboot
 
 When it finishes, it prints `https://studio.yourdomain.com`. The first build takes a few minutes.
 
-### Change or add a domain
-
-Run the same command with the new domain. The installer updates `deploy/.env` and reloads Caddy:
+### Change the domain
 
 ```bash
-curl -fsSL -H "Authorization: token $GH_TOKEN" https://raw.githubusercontent.com/zenniruz/faceswaa/arena/19815678-faceswaa/deploy/install.sh | sudo GH_TOKEN="$GH_TOKEN" DOMAIN=new.yourdomain.com BRANCH=arena/19815678-faceswaa bash
+cd faceswaa
+sudo DOMAIN=new.yourdomain.com ./deploy/install.sh
 ```
 
 ### Update to the latest code
 
-Run the same command again without `DOMAIN`. Your saved domain is kept:
-
 ```bash
-curl -fsSL -H "Authorization: token $GH_TOKEN" https://raw.githubusercontent.com/zenniruz/faceswaa/arena/19815678-faceswaa/deploy/install.sh | sudo GH_TOKEN="$GH_TOKEN" BRANCH=arena/19815678-faceswaa bash
+cd faceswaa
+git pull
+sudo ./deploy/install.sh
 ```
+
+The saved domain is kept when `DOMAIN` is not passed.
 
 ### No domain yet (testing only)
 
-Leave out `DOMAIN` to serve over plain HTTP at `http://<server-ip>`. Desktop browsers work,
-but phone cameras will be blocked because they require HTTPS.
+Run `sudo ./deploy/install.sh` without `DOMAIN`. The app is then served over plain HTTP at
+`http://<server-ip>`. Desktop browsers work, but phone cameras are blocked without HTTPS.
 
 ### Useful commands
 
 ```bash
-cd /opt/faceswaa/deploy
+cd faceswaa/deploy
 sudo docker compose ps                 # status
 sudo docker compose logs -f faceswaa   # app logs
 sudo docker compose logs -f caddy      # HTTPS / certificate logs
@@ -121,12 +111,13 @@ sudo docker compose restart            # restart both
 - **Certificate not issued:** DNS must point to the Elastic IP, and ports 80 and 443 must be open in the
   security group. Check `sudo docker compose logs caddy`.
 - **Installer says the app did not become healthy:** run `sudo docker compose logs faceswaa`.
-- **404 when downloading install.sh:** the repo is private, so the `Authorization` header and `GH_TOKEN` are required. Check the token has Contents read access to `faceswaa`, and that it has not expired.
+- **`git clone` asks for a password and fails:** GitHub no longer accepts account passwords over HTTPS.
+  Use a personal access token as the password, or `gh auth login`.
 - **Out of memory on a small instance:** the app is capped at 5 GB and the installer adds 2 GB swap.
 
 ### Configuration
 
-Set in `deploy/docker-compose.yml`, or with `deploy/.env`:
+Set in `deploy/docker-compose.yml`, or with `deploy/.env` (written by the installer):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -134,8 +125,6 @@ Set in `deploy/docker-compose.yml`, or with `deploy/.env`:
 | `MAX_UPLOAD_MB` | `80` | Largest accepted upload |
 | `FFMPEG_THREADS` | `2` | Threads per MP4 conversion |
 | `TRANSCODE_TIMEOUT_MS` | `180000` | MP4 conversion time limit |
-
-Installer options: `DOMAIN`, `GH_TOKEN` (private repo), `BRANCH` (default `main`), `REPO_URL`, `INSTALL_DIR` (default `/opt/faceswaa`).
 
 Without Docker, run `npm ci --omit=dev && npm run vendor`, install ffmpeg, and use `npm start`
 under systemd. This setup does not include HTTPS, so you will need your own reverse proxy.
