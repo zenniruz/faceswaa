@@ -98,7 +98,7 @@ async function loadAvatar(fileOrUrl, { isDemo = false, label = '' } = {}) {
 
   try {
     await new Promise((resolve, reject) => {
-      el.onloadeddata = resolve;
+      el.onloadedmetadata = resolve;
       el.onerror = () => reject(new Error('Could not read this file.'));
       el.src = url;
       if (isVideo) el.load();
@@ -195,7 +195,7 @@ function stopCamera() {
 }
 
 function stopMotionVideo() {
-  const v = $('motion-video');
+  const v = $('motion-player');
   v.pause();
   v.removeAttribute('src');
   v.load();
@@ -213,9 +213,9 @@ async function handleMotionVideo(file) {
   if (file.size > 80 * 1024 * 1024) return toast('Motion video must be under 80 MB.');
   stopCamera();
   const url = URL.createObjectURL(file);
-  const v = $('motion-video');
+  const v = $('motion-player');
   await new Promise((resolve, reject) => {
-    v.onloadeddata = resolve;
+    v.onloadedmetadata = resolve;
     v.onerror = () => reject(new Error('Could not read this video.'));
     v.src = url;
     v.load();
